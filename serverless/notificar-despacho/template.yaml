@@ -1,0 +1,56 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Consumidor SQS de eventos OrdenCreada - BodegaNube
+
+Parameters:
+  QueueArn:
+    Type: String
+    Description: ARN de la cola SQS ordenes-eventos (la crea el pipeline)
+  LogRetentionDays:
+    Type: Number
+    Default: 7
+    MinValue: 1
+    MaxValue: 30
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures:
+      - x86_64
+    Timeout: 30
+    MemorySize: 256
+
+Resources:
+  NotificarDespachoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: bodega-consumer
+      Description: Procesa los eventos OrdenCreada y deja trazabilidad en CloudWatch
+      Handler: handler.handler
+      CodeUri: .
+      Environment:
+        Variables:
+          LOG_LEVEL: INFO
+      Policies:
+        - AWSLambdaBasicExecutionRole
+      Events:
+        OrdenesCreadas:
+          Type: SQS
+          Properties:
+            Queue: !Ref QueueArn
+            BatchSize: 5
+            MaximumBatchingWindowInSeconds: 5
+
+  NotificarDespachoLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${NotificarDespachoFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
+Outputs:
+  FunctionName:
+    Description: Nombre de la función
+    Value: !Ref NotificarDespachoFunction
+  FunctionArn:
+    Description: ARN de la función
+    Value: !GetAtt NotificarDespachoFunction.Arn

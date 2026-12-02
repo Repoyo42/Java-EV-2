@@ -1,0 +1,20 @@
+{
+  "Records": [
+    {
+      "messageId": "11111111-1111-1111-1111-111111111111",
+      "receiptHandle": "AQEB...",
+      "body": "{\"evento\":\"OrdenCreada\",\"ordenId\":42,\"clienteId\":7,\"estado\":\"PENDIENTE\",\"totalItems\":2,\"creadaEn\":\"2026-12-02T20:00:00\"}",
+      "attributes": {
+        "ApproximateReceiveCount": "1",
+        "SentTimestamp": "1764700000000"
+      },
+      "messageAttributes": {
+        "eventType": {
+          "stringValue": "OrdenCreada",
+          "dataType": "String"
+        }
+      },
+      "eventSource": "aws:sqs"
+    }
+  ]
+}

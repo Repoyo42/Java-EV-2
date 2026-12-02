@@ -14,3 +14,6 @@ target/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# AWS SAM
+.aws-sam/
