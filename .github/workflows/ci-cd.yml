@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         service:
           - Inventario-service
@@ -43,8 +44,24 @@ jobs:
           cache: maven
           cache-dependency-path: Services/${{ matrix.service }}/pom.xml
 
+      - name: Configurar mirror de Maven Central
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>google-maven-central</id>
+                <name>Google Maven Central mirror</name>
+                <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+                <mirrorOf>central</mirrorOf>
+              </mirror>
+            </mirrors>
+          </settings>
+          EOF
+
       - name: Compilar y probar
-        run: mvn -B clean verify
+        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=5 clean verify
 
       - name: Seleccionar JAR ejecutable
         run: |
