@@ -211,6 +211,8 @@ services:
     environment:
       ORDENES_DB_URL: jdbc:mysql://ordenes-db:3306/ordenes_db
       DB_USERNAME: root
+      ORDENES_SQS_QUEUE_URL: ${ORDENES_SQS_QUEUE_URL:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
     ports:
       - target: 6769
         published: 6769

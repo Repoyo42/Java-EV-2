@@ -178,6 +178,17 @@ docker secret rm db_password
 docker swarm leave --force    # en cada nodo que se quiera sacar
 ```
 
+## Mensajería asíncrona (SQS)
+
+`ordenes-service` publica el evento `OrdenCreada` en la cola `ordenes-eventos` cada vez que se crea una orden.
+
+- Se configura con `ORDENES_SQS_QUEUE_URL` y `AWS_REGION`.
+- Si `ORDENES_SQS_QUEUE_URL` está vacío (por ejemplo en local o en los tests), el publicador queda deshabilitado y no se crea ningún cliente AWS.
+- Un fallo al publicar se registra en el log y **no** impide que la orden quede creada.
+- Mensaje: `{ "evento": "OrdenCreada", "ordenId", "clienteId", "estado", "totalItems", "creadaEn" }` con el atributo `eventType=OrdenCreada`.
+
+La cola se crea desde el pipeline (`aws sqs create-queue`) y la consume la función Lambda de `serverless/`.
+
 ## CI/CD con GitHub Actions
 
 El workflow `.github/workflows/ci-cd.yml` se ejecuta en cada push o pull request a `main` y `develop`.
