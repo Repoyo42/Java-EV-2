@@ -178,6 +178,45 @@ docker secret rm db_password
 docker swarm leave --force    # en cada nodo que se quiera sacar
 ```
 
+## CI/CD con GitHub Actions
+
+El workflow `.github/workflows/ci-cd.yml` se ejecuta en cada push o pull request a `main` y `develop`.
+
+| Job | Qué hace |
+| --- | --- |
+| `build-test` | Matriz de los 4 servicios: `mvn -B clean verify` y sube el JAR como artefacto |
+| `docker` | Construye y publica las 4 imágenes en Docker Hub (tag = SHA del commit y `latest`) |
+| `deploy` | Solo en push a `main`: crea la cola SQS, publica los JAR y el stack en S3, y despliega en Swarm vía SSM |
+
+### Secrets del repositorio
+
+| Secret | Valor |
+| --- | --- |
+| `AWS_ACCESS_KEY_ID` | Credenciales temporales de AWS Academy |
+| `AWS_SECRET_ACCESS_KEY` | Credenciales temporales de AWS Academy |
+| `AWS_SESSION_TOKEN` | Credenciales temporales de AWS Academy |
+| `DOCKERHUB_USERNAME` | Usuario de Docker Hub |
+| `DOCKERHUB_TOKEN` | Access token de Docker Hub (no la contraseña) |
+
+### Variables del repositorio
+
+| Variable | Ejemplo |
+| --- | --- |
+| `AWS_REGION` | `us-east-1` |
+| `S3_BUCKET` | `bodega-ep3-apellido` |
+| `EC2_INSTANCE_ID` | `i-0123456789abcdef0` (instancia manager) |
+| `QUEUE_NAME` | `ordenes-eventos` |
+| `HEALTH_URL` | `https://<api-id>.execute-api.us-east-1.amazonaws.com/inventario` |
+
+### Requisitos en la instancia manager
+
+- Docker instalado y el nodo como manager del clúster.
+- `amazon-ssm-agent` activo y la instancia **Online** en Fleet Manager.
+- Rol de instancia con permisos `ssm`, `s3:GetObject` sobre `stack/*` y `releases/*`.
+- Acceso a Docker Hub (las imágenes son públicas si el repositorio lo es).
+
+> Mientras no exista el API Gateway, `HEALTH_URL` puede apuntar temporalmente a `http://<IP_PUBLICA_MANAGER>:6767/actuator/health`. Cuando el backend quede cerrado al público, debe apuntar sí o sí a la Invoke URL del Gateway.
+
 ## Endpoints principales
 
 | Servicio | Operaciones |

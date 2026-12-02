@@ -1,0 +1,190 @@
+name: CI-CD BodegaNube
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: "17"
+  STACK_NAME: bodega
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) Compilación y pruebas de los 4 microservicios
+  # ---------------------------------------------------------------------------
+  build-test:
+    name: Build y tests (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - Inventario-service
+          - Usuarios-Service
+          - Ordenes-service
+          - Despacho-Service
+    defaults:
+      run:
+        working-directory: Services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+          cache-dependency-path: Services/${{ matrix.service }}/pom.xml
+
+      - name: Compilar y probar
+        run: mvn -B clean verify
+
+      - name: Seleccionar JAR ejecutable
+        run: |
+          test "$(find target -maxdepth 1 -name '*.jar' | wc -l)" -eq 1
+          cp target/*.jar app.jar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.service }}-jar
+          path: Services/${{ matrix.service }}/app.jar
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 2) Imágenes de contenedor (solo en push, no en pull_request)
+  # ---------------------------------------------------------------------------
+  docker:
+    name: Imagen (${{ matrix.image }})
+    needs: build-test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: Inventario-service
+            image: inventario-service
+          - service: Usuarios-Service
+            image: usuarios-service
+          - service: Ordenes-service
+            image: ordenes-service
+          - service: Despacho-Service
+            image: despacho-service
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build y push
+        uses: docker/build-push-action@v6
+        with:
+          context: Services/${{ matrix.service }}
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/bodega/${{ matrix.image }}:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/bodega/${{ matrix.image }}:latest
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # ---------------------------------------------------------------------------
+  # 3) Provisión cloud + despliegue en Docker Swarm (solo push a main)
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: Desplegar en AWS
+    needs: docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency: bodega-deploy
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      S3_BUCKET: ${{ vars.S3_BUCKET }}
+      EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      QUEUE_NAME: ${{ vars.QUEUE_NAME }}
+      IMAGE_PREFIX: ${{ secrets.DOCKERHUB_USERNAME }}/bodega
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar JARs de los 4 servicios
+        uses: actions/download-artifact@v4
+        with:
+          path: jars
+          pattern: "*-jar"
+          merge-multiple: true
+
+      - name: Configurar credenciales AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Verificar identidad AWS
+        run: aws sts get-caller-identity
+
+      # IE5: provisión automatizada de un servicio cloud desde el pipeline
+      - name: Provisionar cola SQS
+        run: |
+          aws sqs get-queue-url --queue-name "$QUEUE_NAME" >/dev/null 2>&1 \
+            || aws sqs create-queue --queue-name "$QUEUE_NAME" \
+                 --attributes VisibilityTimeout=60
+
+      - name: Publicar artefactos en S3
+        run: |
+          aws s3 cp jars/ "s3://$S3_BUCKET/releases/$GITHUB_SHA/" --recursive
+          aws s3 cp docker-stack.yml "s3://$S3_BUCKET/stack/docker-stack.yml"
+
+      - name: Desplegar en Swarm vía SSM
+        run: |
+          COMMANDS_JSON=$(printf '%s\n' \
+            "set -e" \
+            "mkdir -p /opt/bodega" \
+            "aws s3 cp s3://$S3_BUCKET/stack/docker-stack.yml /opt/bodega/docker-stack.yml" \
+            "cd /opt/bodega" \
+            "export IMAGE_PREFIX=$IMAGE_PREFIX" \
+            "export IMAGE_TAG=$GITHUB_SHA" \
+            "docker stack deploy -c docker-stack.yml --with-registry-auth $STACK_NAME" \
+            "docker stack services $STACK_NAME" \
+            | jq -R -s 'split("\n") | map(select(length > 0))')
+
+          ID=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy $GITHUB_SHA" \
+            --parameters "commands=$COMMANDS_JSON" \
+            --query Command.CommandId --output text)
+          echo "CommandId=$ID"
+
+          if ! aws ssm wait command-executed \
+                --command-id "$ID" --instance-id "$EC2_INSTANCE_ID"; then
+            aws ssm get-command-invocation \
+              --command-id "$ID" --instance-id "$EC2_INSTANCE_ID" \
+              --query '{status:Status,out:StandardOutputContent,err:StandardErrorContent}' \
+              --output json || true
+            exit 1
+          fi
+
+          aws ssm get-command-invocation \
+            --command-id "$ID" --instance-id "$EC2_INSTANCE_ID" \
+            --query '{status:Status,out:StandardOutputContent}' --output json
+
+      - name: Verificar aplicación
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL }}
+        run: |
+          curl --fail --silent --show-error \
+            --retry 12 --retry-delay 5 --retry-all-errors "$HEALTH_URL"
