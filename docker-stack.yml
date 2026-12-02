@@ -1,0 +1,286 @@
+# Docker Stack para Docker Swarm.
+# Uso:  docker stack deploy -c docker-stack.yml bodega
+# Requiere el secreto externo "db_password" (lo crea scripts/deploy-stack.sh).
+#
+# IMAGE_PREFIX e IMAGE_TAG permiten apuntar a un registro (Docker Hub/ECR):
+#   IMAGE_PREFIX=usuario/bodega IMAGE_TAG=sha-abc123 docker stack deploy ...
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ---------------- Bases de datos ----------------
+  usuarios-db:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_password
+      MYSQL_DATABASE: usuarios_db
+    volumes:
+      - usuarios_data:/var/lib/mysql
+    networks: [bodega-net]
+    secrets: [db_password]
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$(cat /run/secrets/db_password)\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      resources:
+        limits: { cpus: "1.00", memory: 768M }
+        reservations: { cpus: "0.25", memory: 256M }
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 0
+        window: 120s
+      update_config:
+        order: stop-first
+        failure_action: rollback
+
+  inventario-db:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_password
+      MYSQL_DATABASE: inventario_db
+    volumes:
+      - inventario_data:/var/lib/mysql
+    networks: [bodega-net]
+    secrets: [db_password]
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$(cat /run/secrets/db_password)\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      resources:
+        limits: { cpus: "1.00", memory: 768M }
+        reservations: { cpus: "0.25", memory: 256M }
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 0
+        window: 120s
+      update_config:
+        order: stop-first
+        failure_action: rollback
+
+  ordenes-db:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_password
+      MYSQL_DATABASE: ordenes_db
+    volumes:
+      - ordenes_data:/var/lib/mysql
+    networks: [bodega-net]
+    secrets: [db_password]
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$(cat /run/secrets/db_password)\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      resources:
+        limits: { cpus: "1.00", memory: 768M }
+        reservations: { cpus: "0.25", memory: 256M }
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 0
+        window: 120s
+      update_config:
+        order: stop-first
+        failure_action: rollback
+
+  despacho-db:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_password
+      MYSQL_DATABASE: despacho_db
+    volumes:
+      - despacho_data:/var/lib/mysql
+    networks: [bodega-net]
+    secrets: [db_password]
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$(cat /run/secrets/db_password)\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      resources:
+        limits: { cpus: "1.00", memory: 768M }
+        reservations: { cpus: "0.25", memory: 256M }
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 0
+        window: 120s
+      update_config:
+        order: stop-first
+        failure_action: rollback
+
+  # ---------------- Microservicios ----------------
+  inventario-service:
+    image: ${IMAGE_PREFIX:-bodega}/inventario-service:${IMAGE_TAG:-latest}
+    environment:
+      INVENTARIO_DB_URL: jdbc:mysql://inventario-db:3306/inventario_db
+      DB_USERNAME: root
+    ports:
+      - target: 6767
+        published: 6767
+        mode: ingress
+    networks: [bodega-net]
+    secrets: [db_password]
+    logging: *default-logging
+    deploy:
+      replicas: 2
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.25", memory: 256M }
+      restart_policy:
+        condition: on-failure
+        delay: 15s
+        max_attempts: 0
+        window: 120s
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+        order: stop-first
+
+  usuarios-service:
+    image: ${IMAGE_PREFIX:-bodega}/usuarios-service:${IMAGE_TAG:-latest}
+    environment:
+      USUARIOS_DB_URL: jdbc:mysql://usuarios-db:3306/usuarios_db
+      DB_USERNAME: root
+    ports:
+      - target: 6768
+        published: 6768
+        mode: ingress
+    networks: [bodega-net]
+    secrets: [db_password]
+    logging: *default-logging
+    deploy:
+      replicas: 2
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.25", memory: 256M }
+      restart_policy:
+        condition: on-failure
+        delay: 15s
+        max_attempts: 0
+        window: 120s
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+        order: stop-first
+
+  ordenes-service:
+    image: ${IMAGE_PREFIX:-bodega}/ordenes-service:${IMAGE_TAG:-latest}
+    environment:
+      ORDENES_DB_URL: jdbc:mysql://ordenes-db:3306/ordenes_db
+      DB_USERNAME: root
+    ports:
+      - target: 6769
+        published: 6769
+        mode: ingress
+    networks: [bodega-net]
+    secrets: [db_password]
+    logging: *default-logging
+    deploy:
+      replicas: 2
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.25", memory: 256M }
+      restart_policy:
+        condition: on-failure
+        delay: 15s
+        max_attempts: 0
+        window: 120s
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+        order: stop-first
+
+  despacho-service:
+    image: ${IMAGE_PREFIX:-bodega}/despacho-service:${IMAGE_TAG:-latest}
+    environment:
+      DESPACHO_DB_URL: jdbc:mysql://despacho-db:3306/despacho_db
+      DB_USERNAME: root
+    ports:
+      - target: 6770
+        published: 6770
+        mode: ingress
+    networks: [bodega-net]
+    secrets: [db_password]
+    logging: *default-logging
+    deploy:
+      replicas: 2
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { cpus: "0.25", memory: 256M }
+      restart_policy:
+        condition: on-failure
+        delay: 15s
+        max_attempts: 0
+        window: 120s
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+        order: stop-first
+
+networks:
+  bodega-net:
+    driver: overlay
+    attachable: true
+
+volumes:
+  usuarios_data:
+  inventario_data:
+  ordenes_data:
+  despacho_data:
+
+secrets:
+  db_password:
+    external: true
