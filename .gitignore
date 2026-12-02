@@ -17,3 +17,7 @@ Thumbs.db
 
 # AWS SAM
 .aws-sam/
+
+# Python
+__pycache__/
+*.pyc
