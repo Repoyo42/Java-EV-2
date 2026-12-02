@@ -1,5 +1,6 @@
 package com.OrdenesService.Ordenes_service.Service;
 
+import com.OrdenesService.Ordenes_service.Messaging.OrdenEventoPublisher;
 import com.OrdenesService.Ordenes_service.Model.Orden;
 import com.OrdenesService.Ordenes_service.Repository.OrdenRepository;
 import org.springframework.stereotype.Service;
@@ -10,13 +11,17 @@ import java.util.Optional;
 @Service
 public class OrdenService {
     private final OrdenRepository repository;
+    private final OrdenEventoPublisher eventoPublisher;
 
-    public OrdenService(OrdenRepository repository) {
+    public OrdenService(OrdenRepository repository, OrdenEventoPublisher eventoPublisher) {
         this.repository = repository;
+        this.eventoPublisher = eventoPublisher;
     }
 
     public Orden crear(Orden orden) {
-        return repository.save(orden);
+        Orden guardada = repository.save(orden);
+        eventoPublisher.publicar(guardada);
+        return guardada;
     }
 
     public List<Orden> listar() {
