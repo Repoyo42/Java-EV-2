@@ -122,7 +122,7 @@ El script:
 2. Construye las 4 imágenes (`bodega/<servicio>:latest`).
 3. Ejecuta `docker stack deploy -c docker-stack.yml bodega`.
 
-Si las imágenes están en un registro (Docker Hub/ECR), usar:
+Si las imágenes están en un registro (GHCR/ECR), usar:
 
 ```bash
 IMAGE_PREFIX=<usuario>/bodega IMAGE_TAG=<sha> ./scripts/deploy-stack.sh
@@ -196,7 +196,7 @@ El workflow `.github/workflows/ci-cd.yml` se ejecuta en cada push o pull request
 | Job | Qué hace |
 | --- | --- |
 | `build-test` | Matriz de los 4 servicios: `mvn -B clean verify` y sube el JAR como artefacto |
-| `docker` | Construye y publica las 4 imágenes en Docker Hub (tag = SHA del commit y `latest`) |
+| `docker` | Construye y publica las 4 imágenes en GitHub Container Registry (GHCR) usando `GITHUB_TOKEN`, con tag = SHA del commit y `latest` |
 | `deploy` | Solo en push a `main`: crea la cola SQS, publica los JAR y el stack en S3, y despliega en Swarm vía SSM |
 
 ### Secrets del repositorio
@@ -206,8 +206,10 @@ El workflow `.github/workflows/ci-cd.yml` se ejecuta en cada push o pull request
 | `AWS_ACCESS_KEY_ID` | Credenciales temporales de AWS Academy |
 | `AWS_SECRET_ACCESS_KEY` | Credenciales temporales de AWS Academy |
 | `AWS_SESSION_TOKEN` | Credenciales temporales de AWS Academy |
-| `DOCKERHUB_USERNAME` | Usuario de Docker Hub |
-| `DOCKERHUB_TOKEN` | Access token de Docker Hub (no la contraseña) |
+
+Las imágenes se publican en **GHCR** (`ghcr.io/<usuario>/bodega/<servicio>`) con el `GITHUB_TOKEN` del propio workflow, por lo que **no se necesitan secrets de Docker Hub**.
+
+> La primera vez, entra a GitHub → **Packages** → cada imagen → **Package settings** → **Change visibility** → **Public**. Así las EC2 pueden descargarlas sin credenciales.
 
 ### Variables del repositorio
 
@@ -224,7 +226,7 @@ El workflow `.github/workflows/ci-cd.yml` se ejecuta en cada push o pull request
 - Docker instalado y el nodo como manager del clúster.
 - `amazon-ssm-agent` activo y la instancia **Online** en Fleet Manager.
 - Rol de instancia con permisos `ssm`, `s3:GetObject` sobre `stack/*` y `releases/*`.
-- Acceso a Docker Hub (las imágenes son públicas si el repositorio lo es).
+- Acceso a `ghcr.io` (las imágenes son públicas si el paquete se marca como público).
 
 > Mientras no exista el API Gateway, `HEALTH_URL` puede apuntar temporalmente a `http://<IP_PUBLICA_MANAGER>:6767/actuator/health`. Cuando el backend quede cerrado al público, debe apuntar sí o sí a la Invoke URL del Gateway.
 
