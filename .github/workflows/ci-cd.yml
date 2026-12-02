@@ -158,9 +158,10 @@ jobs:
       # IE5: provisión automatizada de un servicio cloud desde el pipeline
       - name: Provisionar cola SQS
         run: |
-          aws sqs get-queue-url --queue-name "$QUEUE_NAME" >/dev/null 2>&1 \
+          QUEUE_URL=$(aws sqs get-queue-url --queue-name "$QUEUE_NAME" --query QueueUrl --output text 2>/dev/null \
             || aws sqs create-queue --queue-name "$QUEUE_NAME" \
-                 --attributes VisibilityTimeout=60
+                 --attributes VisibilityTimeout=60 --query QueueUrl --output text)
+          echo "ORDENES_SQS_QUEUE_URL=$QUEUE_URL" >> "$GITHUB_ENV"
 
       - name: Publicar artefactos en S3
         run: |
@@ -176,6 +177,8 @@ jobs:
             "cd /opt/bodega" \
             "export IMAGE_PREFIX=$IMAGE_PREFIX" \
             "export IMAGE_TAG=$GITHUB_SHA" \
+            "export AWS_REGION=$AWS_REGION" \
+            "export ORDENES_SQS_QUEUE_URL=$ORDENES_SQS_QUEUE_URL" \
             "docker stack deploy -c docker-stack.yml --with-registry-auth $STACK_NAME" \
             "docker stack services $STACK_NAME" \
             | jq -R -s 'split("\n") | map(select(length > 0))')
