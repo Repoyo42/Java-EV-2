@@ -145,7 +145,7 @@ services:
   inventario-service:
     image: ${IMAGE_PREFIX:-bodega}/inventario-service:${IMAGE_TAG:-latest}
     environment:
-      INVENTARIO_DB_URL: jdbc:mysql://inventario-db:3306/inventario_db
+      INVENTARIO_DB_URL: jdbc:mysql://bodega_inventario-db:3306/inventario_db
       DB_USERNAME: root
     ports:
       - target: 6767
@@ -177,7 +177,7 @@ services:
   usuarios-service:
     image: ${IMAGE_PREFIX:-bodega}/usuarios-service:${IMAGE_TAG:-latest}
     environment:
-      USUARIOS_DB_URL: jdbc:mysql://usuarios-db:3306/usuarios_db
+      USUARIOS_DB_URL: jdbc:mysql://bodega_usuarios-db:3306/usuarios_db
       DB_USERNAME: root
     ports:
       - target: 6768
@@ -209,7 +209,7 @@ services:
   ordenes-service:
     image: ${IMAGE_PREFIX:-bodega}/ordenes-service:${IMAGE_TAG:-latest}
     environment:
-      ORDENES_DB_URL: jdbc:mysql://ordenes-db:3306/ordenes_db
+      ORDENES_DB_URL: jdbc:mysql://bodega_ordenes-db:3306/ordenes_db
       DB_USERNAME: root
       ORDENES_SQS_QUEUE_URL: ${ORDENES_SQS_QUEUE_URL:-}
       AWS_REGION: ${AWS_REGION:-us-east-1}
@@ -243,7 +243,7 @@ services:
   despacho-service:
     image: ${IMAGE_PREFIX:-bodega}/despacho-service:${IMAGE_TAG:-latest}
     environment:
-      DESPACHO_DB_URL: jdbc:mysql://despacho-db:3306/despacho_db
+      DESPACHO_DB_URL: jdbc:mysql://bodega_despacho-db:3306/despacho_db
       DB_USERNAME: root
     ports:
       - target: 6770
