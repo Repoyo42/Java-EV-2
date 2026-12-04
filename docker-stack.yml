@@ -155,7 +155,7 @@ services:
     secrets: [db_password]
     logging: *default-logging
     deploy:
-      replicas: 2
+      replicas: 1
       resources:
         limits: { cpus: "0.75", memory: 512M }
         reservations: { cpus: "0.25", memory: 256M }
@@ -187,7 +187,7 @@ services:
     secrets: [db_password]
     logging: *default-logging
     deploy:
-      replicas: 2
+      replicas: 1
       resources:
         limits: { cpus: "0.75", memory: 512M }
         reservations: { cpus: "0.25", memory: 256M }
@@ -221,7 +221,7 @@ services:
     secrets: [db_password]
     logging: *default-logging
     deploy:
-      replicas: 2
+      replicas: 1
       resources:
         limits: { cpus: "0.75", memory: 512M }
         reservations: { cpus: "0.25", memory: 256M }
@@ -253,7 +253,7 @@ services:
     secrets: [db_password]
     logging: *default-logging
     deploy:
-      replicas: 2
+      replicas: 1
       resources:
         limits: { cpus: "0.75", memory: 512M }
         reservations: { cpus: "0.25", memory: 256M }
